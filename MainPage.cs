@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -17,7 +18,7 @@ public class MainPage : ContentPage
     private int currentStage = 3;   //桁数
     private int maxDigit = 9;       //通常は9(0〜9)、7当選時は7(0〜7)
     private int minDigit = 0;
-    private int coins = 100;
+    private BigInteger coins = 100;
     private int remainingSpins = -1;//残り回転数(-1は無制限)
 
     private Random random = new Random();
@@ -69,7 +70,7 @@ public class MainPage : ContentPage
     private readonly int[] SubLuckyNumbers3 = { 123, 321, 777 };
     
     private bool isChinChiroMode = false;
-    private int chinchiroStartCoins = 0;
+    private BigInteger chinchiroStartCoins = 0;
     private int chinchiroPreviousStage = 3;
 
     private enum ChinChiroHand
@@ -83,7 +84,7 @@ public class MainPage : ContentPage
     }
 
     private bool isPokerMode = false;
-    private int pokerStartCoins = 0;
+    private BigInteger pokerStartCoins = 0;
     private int pokerPreviousStage = 3;
     
     private struct Card
@@ -170,10 +171,12 @@ public class MainPage : ContentPage
     private Label miniReachLabel;
     private Label countdownLabel;
     private Button spinButton;
+    private Button helpButton;
 
     public MainPage()
     {
         BackgroundColor = Color.FromArgb("#1E1E2E");//ダークモード風背景
+        NavigationPage.SetHasNavigationBar(this, false);
 
         titleLabel = new Label
         {
@@ -249,6 +252,19 @@ public class MainPage : ContentPage
             Margin = new Thickness(0, 15)
         };
         spinButton.Clicked += OnSpinClicked;
+        
+        helpButton = new Button
+        {
+            Text = "遊び方",
+            FontSize = 16,
+            BackgroundColor = Colors.DarkSlateBlue,
+            TextColor = Colors.White,
+            CornerRadius = 10,
+            HeightRequest = 40,
+            WidthRequest = 120,
+            HorizontalOptions = LayoutOptions.Center
+        };
+        helpButton.Clicked += OnHelpClicked;
 
         //画面全体を覆い隠す全画面オーバーレイレイヤー
         overlayGrid = new Grid
@@ -308,7 +324,8 @@ public class MainPage : ContentPage
                 displayLabel,
                 statusLabel,
                 reachLabel,
-                spinButton
+                spinButton,
+                helpButton
             }
         };
 
@@ -326,10 +343,19 @@ public class MainPage : ContentPage
 
         UpdateHeaderUI();
     }
+    
+    // コインの表示用：800桁を超えたら科学記法（例：6.16e812）にする
+    private string FormatCoins(BigInteger value)
+    {
+        string digits = BigInteger.Abs(value).ToString();
+        if (digits.Length <= 800) return value.ToString();
+        string sign = value < 0 ? "-" : "";
+        return $"{sign}{digits[0]}.{digits.Substring(1, 2)}e{digits.Length - 1}";
+    }
 
     private void UpdateHeaderUI()
     {
-        coinLabel.Text = $"所持コイン: {coins}";
+        coinLabel.Text = $"所持コイン: {FormatCoins(coins)}";
 
         if (coins < 0)
         {
@@ -359,7 +385,7 @@ public class MainPage : ContentPage
                 maxDigit = 9;
                 remainingSpins = (currentStage == 3) ? -1 : 100;
 
-                int totalGain = coins - chinchiroStartCoins;
+                BigInteger totalGain = coins - chinchiroStartCoins;
 
                 string title = "🎰 チンチロ BONUS RESULT 🎰";
                 string resultMessage = "";
@@ -405,7 +431,7 @@ public class MainPage : ContentPage
                 minDigit = 0;
                 maxDigit = 9;
 
-                int totalGain = coins - pokerStartCoins;
+                BigInteger totalGain = coins - pokerStartCoins;
                 string title = "🃏 POKER BONUS RESULT 🃏";
                 string resultMessage = (totalGain >= 0)
                     ? $"TOTAL WIN \n\n 【 +{totalGain} Coin】"
@@ -731,6 +757,14 @@ public class MainPage : ContentPage
             
             await Task.Delay(600);
         }
+        
+        //test!!
+        //for (int d = 0; d < result.Length; d++)
+        //{
+        //    result[d] = 9;
+        //}
+        //UpdateDisplayWithCircles(result, circleStep);
+        //test end
 
         bool isZorome = result.All(x => x == result[0]);
         int numberVal = ConvertArrayToNumber(result);
@@ -876,6 +910,16 @@ public class MainPage : ContentPage
                         "・フルハウス / ストレート / 3カード: 高配当\n" +
                         "・ツーペア / ワンペア: 小役獲得", "勝負開始！");
                 }
+                else if (hitDigit == 9)
+                {
+                    var mahjongPage = new MahjongPage((earnedCoins) =>
+                    {
+                        coins += earnedCoins;
+                        UpdateHeaderUI();
+                        DisplayAlertAsync("🀄 麻雀BONUS終了 🀄", "お疲れ様でした！\nスロットコインに " + earnedCoins + " コインが加算されました！", "OK");
+                    });
+                    await Navigation.PushAsync(mahjongPage);
+                }
                 else
                 {
                     minDigit = 0;
@@ -883,7 +927,7 @@ public class MainPage : ContentPage
                     isChinChiroMode = false;
                 }
 
-                if (hitDigit != 6 && hitDigit != 5)
+                if (hitDigit != 5 && hitDigit != 6 && hitDigit != 9)
                 {
                     if (currentStage == 3)
                     {
@@ -943,12 +987,9 @@ public class MainPage : ContentPage
         {
             if (coins != 0)
             {
-                long squaredCoins = (long)coins * coins;
-
-                //intの上限(約21億)を超えないよう制限
-                coins = (int)Math.Min(squaredCoins, int.MaxValue);
-
-                statusLabel.Text = $"2連続同数({currentNumber})達成！　所持コインが2乗({coins})！！";
+                coins = coins * coins;
+                
+                statusLabel.Text = $"2連続同数({currentNumber})達成！　所持コインが2乗({FormatCoins(coins)})！！";
                 statusLabel.TextColor = Colors.Goldenrod;
 
                 //ド派手に拡大演出
@@ -1272,7 +1313,7 @@ public class MainPage : ContentPage
 
             if (subLucky)
             {
-                statusLabel.Text = $"フリースピンリトリガー({subVal})! +{recoverySpins}回 & +{gainCoin} Coin & もう一回！";
+                statusLabel.Text = $"フリースピンリトリガー! +{recoverySpins}回 & +{gainCoin} Coin & もう一回！";
                 statusLabel.TextColor = Colors.Gold;
                 await WaitForTapAsync();
                 UpdateHeaderUI();
@@ -1280,7 +1321,7 @@ public class MainPage : ContentPage
             }
             else
             {
-                statusLabel.Text = $"サブスロット結果({subVal})! +{recoverySpins}回、 +{gainCoin} Coin獲得!";
+                statusLabel.Text = $"サブスロット結果! +{recoverySpins}回、 +{gainCoin} Coin獲得!";
                 statusLabel.TextColor = Colors.Lime;
                 await Task.Delay(2000);
                 UpdateHeaderUI();
@@ -1310,7 +1351,7 @@ public class MainPage : ContentPage
             countdownLabel.Opacity = 1;
             countdownLabel.TextColor = Colors.White;
             
-            await Task.Delay(150);
+            await Task.Delay(500);
             // 上に飛んで消える
             await Task.WhenAll(
                 countdownLabel.TranslateToAsync(0, -250, 200, Easing.CubicIn),
@@ -1340,7 +1381,7 @@ public class MainPage : ContentPage
             countdownLabel.TextColor = Colors.Gold;
             
             await countdownLabel.ScaleToAsync(1.2, 400, Easing.BounceOut);
-            await Task.Delay(800);
+            await Task.Delay(1500);
             
             overlayGrid.IsVisible = false;
             await Content.FadeToAsync(1.0, 300);
@@ -1350,7 +1391,7 @@ public class MainPage : ContentPage
         {
             // ★ ハズレ… ガックリ暗転
             countdownLabel.TextColor = Colors.Gray;
-            await Task.Delay(600);
+            await Task.Delay(1000);
             
             await overlayGrid.FadeToAsync(0, 500);
             overlayGrid.IsVisible = false;
@@ -1443,6 +1484,16 @@ public class MainPage : ContentPage
             num = num * 10 + d;
         }
         return num;
+    }
+    
+    private async void OnHelpClicked(object sender, EventArgs e)
+    {
+        await DisplayAlertAsync("遊び方",
+        "SPINを押すと数字が止まります。\n" +
+        "全部同じ数字のゾロ目で大当たり！\n\n" +
+        "ゾロ目の数字によって、チンチロ・ポーカー・麻雀などのボーナスに入ることがあります。\n" +
+        "ラッキーナンバーやSUPER RUSHなど、隠れた仕掛けも探してみてください。",
+        "OK");
     }
 
     private void ResetToStage1()
