@@ -32,15 +32,15 @@ jobs:
           path: artifacts/*.apk
           if-no-files-found: error
 
-      - name: Publish to Release v1.0
+      - name: Publish to Release v1.1
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=$(ls artifacts/*.apk | head -n 1)
           echo "APK: $APK"
-          if gh release view v1.0 > /dev/null 2>&1; then
-            gh release upload v1.0 "$APK" --clobber
+          if gh release view v1.1 > /dev/null 2>&1; then
+            gh release upload v1.1 "$APK" --clobber
           else
-            gh release create v1.0 "$APK" --title "v1.0" --notes "完全ランダムスロット v1.0（確率操作なしのスロット）"
+            gh release create v1.1 "$APK" --title "v1.1" --notes "完全ランダムスロット v1.1（麻雀BONUSと遊び方を追加）"
           fi
